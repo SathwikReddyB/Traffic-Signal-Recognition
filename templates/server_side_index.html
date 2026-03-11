@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Server-Side Traffic Sign Tester</title>
+    <!-- Load Tailwind CSS for modern aesthetics -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-gray-50 flex items-center justify-center min-h-screen p-4">
+
+    <div id="app" class="w-full max-w-lg bg-white shadow-2xl rounded-2xl p-6 md:p-8 transform transition duration-300">
+        <h1 class="text-3xl font-extrabold text-indigo-700 mb-2">🚦 Server-Side Traffic Sign Tester</h1>
+        <p class="text-gray-500 mb-6 text-sm">
+            Prediction is handled by the Python model on the Flask server. No model conversion needed!
+        </p>
+
+        <!-- Model Status Indicator -->
+        <div id="model-status" class="flex items-center space-x-2 p-3 rounded-xl mb-6 bg-green-100 text-green-800 font-semibold">
+            <span id="status-text">Server Model Active (traffic_sign_classifier.h5)</span>
+        </div>
+
+        <!-- Image Input -->
+        <div class="mb-6">
+            <label class="block text-sm font-medium text-gray-700 mb-2" for="imageUpload">
+                Upload Traffic Sign Image
+            </label>
+            <input type="file" id="imageUpload" accept="image/*"
+                   class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 transition duration-150 ease-in-out cursor-pointer">
+        </div>
+        
+        <!-- Results and Image Preview -->
+        <div class="flex flex-col md:flex-row gap-6">
+            <!-- Preview -->
+            <div class="flex-shrink-0 w-32 h-32 bg-gray-200 rounded-xl overflow-hidden border border-dashed border-gray-400 flex items-center justify-center p-1 shadow-inner">
+                <img id="imagePreview" src="" alt="Image Preview" class="max-w-full max-h-full object-contain hidden" />
+                <span id="previewPlaceholder" class="text-gray-500 text-xs">No Image</span>
+            </div>
+
+            <!-- Prediction Result -->
+            <div class="flex-grow">
+                <h3 class="text-xl font-bold text-gray-800 mb-2">Prediction Result</h3>
+                <div id="predictionResult" class="text-3xl font-extrabold text-teal-600 transition-colors duration-300">
+                    Awaiting Upload...
+                </div>
+                <div id="confidence" class="text-sm text-gray-500 mt-1"></div>
+            </div>
+        </div>
+        
+        <!-- Loading Spinner -->
+        <div id="loading" class="mt-6 hidden bg-indigo-50 p-3 rounded-xl text-indigo-700 font-medium flex items-center space-x-2">
+            <svg class="w-5 h-5 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" class="opacity-25"></circle>
+                <path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" class="opacity-75"></path>
+            </svg>
+            <span>Sending image to server...</span>
+        </div>
+
+    </div>
+
+    <script>
+        const imageUpload = document.getElementById('imageUpload');
+        const imagePreview = document.getElementById('imagePreview');
+        const previewPlaceholder = document.getElementById('previewPlaceholder');
+        const predictionResult = document.getElementById('predictionResult');
+        const confidenceDiv = document.getElementById('confidence');
+        const loadingDiv = document.getElementById('loading');
+
+        // --- Prediction Logic: Sends image file to Flask server ---
+        async function predict(file) {
+            
+            // 1. Update UI for loading state
+            predictionResult.textContent = "Sending...";
+            confidenceDiv.textContent = "Waiting for server response...";
+            loadingDiv.classList.remove('hidden');
+
+            // 2. Prepare the data for upload (FormData handles file encoding)
+            const formData = new FormData();
+            formData.append('image', file);
+
+            try {
+                // 3. Send the image to the Flask /predict endpoint
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData,
+                });
+
+                const data = await response.json();
+
+                // 4. Handle errors (both network errors and application-level errors)
+                if (!response.ok || data.error) {
+                    throw new Error(data.error || 'Server returned an unknown error.');
+                }
+
+                // 5. Update UI with successful prediction
+                predictionResult.textContent = data.predicted_sign;
+                confidenceDiv.textContent = `Confidence: ${(data.confidence * 100).toFixed(2)}% (Class ID: ${data.predicted_class_id})`;
+
+            } catch (error) {
+                // 6. Handle fetch/server errors
+                predictionResult.textContent = "Prediction FAILED";
+                confidenceDiv.textContent = `Error: ${error.message}`;
+                console.error("Prediction Error:", error);
+            } finally {
+                // 7. Reset loading state
+                loadingDiv.classList.add('hidden');
+            }
+        }
+
+        // --- Event Listener: Handles file selection and preview ---
+        imageUpload.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (file) {
+                // Show file preview
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    imagePreview.src = e.target.result;
+                    imagePreview.classList.remove('hidden');
+                    previewPlaceholder.classList.add('hidden');
+                    
+                    // Immediately initiate prediction request
+                    predict(file);
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+    </script>
+</body>
+</html>
